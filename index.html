@@ -1,0 +1,1033 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Terra Sanctum — Cozy Pixel Life RPG</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-earth: #231f1a;
+      --panel-wood: #2f2922;
+      --panel-parchment: #3b332a;
+      --border-timber: #5c4d3c;
+      --border-highlight: #8c765c;
+      --text-cream: #efe6d5;
+      --text-muted: #b8aa96;
+      --accent-moss: #6b8e4e;
+      --accent-river: #4f8699;
+      --accent-ochre: #c88a4b;
+      --accent-terracotta: #b85d43;
+      --accent-gold: #d9a74a;
+    }
+
+    * {
+      box-sizing: border-box;
+      image-rendering: pixelated;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: var(--bg-earth);
+      color: var(--text-cream);
+      font-family: 'VT323', monospace;
+      font-size: 19px;
+      line-height: 1.35;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      background-image:
+        radial-gradient(circle at 20% 15%, rgba(107, 142, 78, 0.08) 0%, transparent 45%),
+        radial-gradient(circle at 85% 80%, rgba(200, 138, 75, 0.08) 0%, transparent 45%);
+    }
+
+    .pixel-font {
+      font-family: 'Press Start 2P', monospace;
+      letter-spacing: 0.5px;
+    }
+
+    /* Cozy 16-bit wooden/parchment panel framing */
+    .pixel-panel {
+      background-color: var(--panel-wood);
+      border: 3px solid var(--border-timber);
+      box-shadow:
+        inset 0 0 0 2px #241f19,
+        0 4px 0 #171410;
+      border-radius: 8px;
+    }
+
+    .pixel-card {
+      background-color: var(--panel-parchment);
+      border: 2px solid var(--border-timber);
+      box-shadow: inset 0 0 0 1px rgba(255, 244, 224, 0.05);
+      border-radius: 6px;
+      transition: transform 0.12s ease, border-color 0.15s ease;
+    }
+
+    .pixel-card:hover {
+      border-color: var(--border-highlight);
+    }
+
+    .pixel-btn {
+      background-color: #4a3f33;
+      border: 2px solid #75634f;
+      box-shadow: 0 3px 0 #1c1813, inset 0 1px 0 rgba(255,255,255,0.12);
+      color: var(--text-cream);
+      border-radius: 6px;
+      cursor: pointer;
+      min-height: 44px;
+      touch-action: manipulation;
+      transition: transform 0.08s ease, background-color 0.12s ease;
+      user-select: none;
+    }
+
+    .pixel-btn:hover {
+      background-color: #574a3c;
+    }
+
+    .pixel-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 #1c1813;
+    }
+
+    .pixel-btn-primary {
+      background-color: #4d6b38;
+      border-color: #7ea362;
+    }
+
+    .pixel-btn-primary:hover {
+      background-color: #5a7c42;
+    }
+
+    .pixel-btn-sabbath {
+      background-color: #3a6270;
+      border-color: #6599ab;
+    }
+
+    .pixel-btn-sabbath.active {
+      background-color: #4b8194;
+      border-color: #93cadc;
+      box-shadow: 0 0 12px rgba(101, 153, 171, 0.45), 0 3px 0 #1c1813;
+    }
+
+    .bar-track {
+      background-color: #1d1915;
+      border: 2px solid #4c4033;
+      border-radius: 4px;
+      overflow: hidden;
+      height: 14px;
+    }
+
+    .bar-fill {
+      height: 100%;
+      transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    canvas#worldCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      border-radius: 6px;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    /* Mobile-only section visibility helper */
+    @media (max-width: 1023px) {
+      .mobile-tab-hidden {
+        display: none !important;
+      }
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #1f1b17;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #5c4d3c;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="min-h-screen p-2.5 sm:p-5 pb-24 lg:pb-6">
+
+  <!-- Toast Notification Banner (positioned above mobile bottom nav) -->
+  <div id="toastBox" class="fixed bottom-20 lg:bottom-4 left-3 right-3 sm:left-auto sm:right-4 z-50 pointer-events-none flex flex-col gap-2 sm:max-w-sm"></div>
+
+  <div class="max-w-7xl mx-auto flex flex-col gap-3 sm:gap-4">
+
+    <!-- Top Header / HUD Bar -->
+    <header class="pixel-panel p-3 sm:p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-md bg-[#3c5942] border-2 border-[#7ea362] flex items-center justify-center shrink-0">
+            <!-- Pixel Sprout / Compass SVG -->
+            <svg width="24" height="24" viewBox="0 0 16 16" fill="none">
+              <rect x="7" y="7" width="2" height="7" fill="#8c5a32"/>
+              <rect x="4" y="5" width="3" height="2" fill="#88b863"/>
+              <rect x="3" y="4" width="2" height="2" fill="#a6d47f"/>
+              <rect x="9" y="4" width="3" height="2" fill="#88b863"/>
+              <rect x="11" y="3" width="2" height="2" fill="#a6d47f"/>
+              <rect x="5" y="13" width="6" height="2" fill="#5c4028"/>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="pixel-font text-xs sm:text-base text-[#efe6d5] truncate">TERRA SANCTUM</h1>
+              <span id="overallLevelBadge" class="text-xs px-2 py-0.5 rounded bg-[#4c3e2e] border border-[#8c765c] text-[#e6be6a] shrink-0">
+                LVL 1
+              </span>
+            </div>
+            <p class="hidden sm:block text-[#b8aa96] text-base sm:text-lg">
+              Discipline restores the land. Tap any biome on the map or log daily quests below.
+            </p>
+          </div>
+        </div>
+        <span id="mobileHeaderDay" class="lg:hidden text-sm px-2.5 py-1 rounded bg-[#241f19] border border-[#4c4033] text-[#d9a74a] shrink-0">
+          Day 1
+        </span>
+      </div>
+
+      <!-- Stamina, Synergies & Sabbath Controls -->
+      <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-3">
+        <!-- Daily Focus Stamina -->
+        <div class="col-span-2 pixel-card px-3 py-2 sm:min-w-[175px]">
+          <div class="flex justify-between text-sm">
+            <span class="text-[#d9a74a]">FOCUS STAMINA</span>
+            <span id="staminaText" class="text-[#efe6d5]">100 / 100</span>
+          </div>
+          <div class="bar-track mt-1">
+            <div id="staminaBar" class="bar-fill bg-[#d9a74a]" style="width: 100%;"></div>
+          </div>
+        </div>
+
+        <!-- Active Synergies -->
+        <div class="col-span-2 sm:col-span-1 flex items-center gap-1.5">
+          <span id="buffClarity" title="Log both Faith & Fitness today for +20% XP"
+            class="flex-1 sm:flex-initial text-center px-2.5 py-1.5 rounded border text-sm border-[#4a4035] bg-[#26211b] text-[#7c7062]">
+            ✦ Clarity
+          </span>
+          <span id="buffBuilder" title="Log both Product Design & Web Dev today for +20% XP"
+            class="flex-1 sm:flex-initial text-center px-2.5 py-1.5 rounded border text-sm border-[#4a4035] bg-[#26211b] text-[#7c7062]">
+            ⚒ Builder Flow
+          </span>
+        </div>
+
+        <!-- Sabbath / Grace Toggle -->
+        <button id="sabbathBtn" onclick="toggleSabbath()" class="pixel-btn pixel-btn-sabbath px-3 py-2 text-base flex items-center justify-center gap-1.5">
+          <span>🕊️</span>
+          <span id="sabbathLabel">Sabbath: OFF</span>
+        </button>
+
+        <!-- New Day / Reset Simulation -->
+        <button onclick="advanceDay()" title="Simulate next morning: refreshes stamina & checks gentle restoration"
+          class="pixel-btn px-3 py-2 text-base flex items-center justify-center gap-1.5">
+          <span>🌅 Next Day</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content Grid: Left = Living Pixel Map, Right = Quests & Pillar Stats -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4">
+
+      <!-- Left Column (7 cols on lg): Interactive 16-bit Overworld Canvas + Selected Biome Inspector -->
+      <section id="sectionWorld" class="lg:col-span-7 flex flex-col gap-3 sm:gap-4">
+        <div class="pixel-panel p-2.5 sm:p-3 flex flex-col gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+            <div class="flex items-center gap-2">
+              <span class="pixel-font text-[11px] sm:text-xs text-[#d9a74a]">LIVING BIOME MAP</span>
+              <span id="dayCounter" class="hidden lg:inline-block text-sm px-2 py-0.5 rounded bg-[#241f19] text-[#b8aa96]">Day 1</span>
+            </div>
+            <div class="text-xs sm:text-sm text-[#b8aa96]">
+              Tap a biome to travel & inspect
+            </div>
+          </div>
+
+          <!-- Responsive Pixel Canvas Container (taller aspect on mobile for easier tapping) -->
+          <div id="canvasContainer" class="relative w-full aspect-[4/3] sm:aspect-[16/10] bg-[#1c241e] rounded-md border-2 border-[#4c4033] overflow-hidden">
+            <canvas id="worldCanvas"></canvas>
+
+            <!-- Floating Biome Label Overlay -->
+            <div id="biomeOverlayBadge" class="absolute top-2 left-2 right-2 sm:right-auto bg-[#231f1ad9] border border-[#6e5c47] px-2.5 py-1 rounded text-xs sm:text-sm text-[#efe6d5] pointer-events-none truncate">
+              🌊 Riverlands Hub — Walk with God
+            </div>
+
+            <!-- Sabbath Rest Banner Overlay -->
+            <div id="sabbathBanner" class="hidden absolute bottom-2 left-2 right-2 bg-[#26434d]/95 border border-[#7bb3c7] px-2.5 py-1.5 rounded text-xs sm:text-sm text-[#e3f4fa] flex items-center justify-between gap-2">
+              <span>🕊️ Sabbath Grace Active — Biomes protected.</span>
+              <span class="text-xs text-[#a9d6e5] shrink-0">No decay</span>
+            </div>
+          </div>
+
+          <!-- Horizontal Scroll / Grid Biome Quick-Select Pills -->
+          <div class="flex sm:grid sm:grid-cols-5 gap-1.5 pt-1 overflow-x-auto pb-1 sm:pb-0" id="biomeSelectorRow"></div>
+        </div>
+
+        <!-- Selected Biome & Pillar Detail Card -->
+        <div id="biomeDetailPanel" class="pixel-panel p-3 sm:p-4">
+          <!-- Populated dynamically by JS -->
+        </div>
+      </section>
+
+      <!-- Right Column (5 cols on lg): Daily Quests, Focus Timer & 5 Pillar Overview -->
+      <section id="sectionRight" class="lg:col-span-5 flex flex-col gap-3 sm:gap-4">
+
+        <!-- Deep-Work Focus Timer -->
+        <div id="cardTimer" class="pixel-panel p-3 sm:p-4">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <h2 class="pixel-font text-[11px] sm:text-xs text-[#d9a74a]">DEEP-WORK CAMPFIRE</h2>
+            <span id="timerPillarTag" class="text-xs sm:text-sm px-2 py-0.5 rounded bg-[#3b332a] border border-[#6e5c47] text-[#efe6d5] truncate max-w-[150px]">
+              Web Development
+            </span>
+          </div>
+          <div class="pixel-card p-3 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <div class="flex items-center justify-between sm:justify-start gap-3">
+              <div id="timerDisplay" class="pixel-font text-xl sm:text-2xl text-[#efe6d5] bg-[#1e1a16] px-3 py-2 rounded border border-[#5c4d3c]">
+                25:00
+              </div>
+              <div class="text-sm text-[#b8aa96] text-right sm:text-left">
+                <div>25m Focus Block</div>
+                <div class="text-[#88b863]">+45 XP & Clears Fog</div>
+              </div>
+            </div>
+            <div class="grid grid-cols-4 sm:flex items-center gap-2">
+              <button id="timerToggleBtn" onclick="toggleTimer()" class="col-span-2 pixel-btn pixel-btn-primary px-3 py-2 text-base">
+                ▶ Start
+              </button>
+              <button onclick="completeTimerInstant()" title="Complete session immediately" class="pixel-btn px-2.5 py-2 text-base">
+                ✓ Claim
+              </button>
+              <button onclick="resetTimer()" aria-label="Reset timer" class="pixel-btn px-2.5 py-2 text-base">
+                ↺
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Daily Quests & Habit Logging -->
+        <div id="cardQuests" class="pixel-panel p-3 sm:p-4 flex-1 flex flex-col gap-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="pixel-font text-[11px] sm:text-xs text-[#d9a74a]">DAILY QUESTS</h2>
+            <button onclick="toggleCustomQuestForm()" class="pixel-btn px-3 py-1.5 text-sm">
+              + Custom Quest
+            </button>
+          </div>
+
+          <!-- Optional Add Custom Quest Drawer (16px+ font prevents iOS auto-zoom) -->
+          <div id="customQuestForm" class="hidden pixel-card p-3 flex flex-col gap-2.5">
+            <div class="text-sm text-[#d9a74a]">Add Personal Habit / Milestone</div>
+            <input id="newQuestTitle" type="text" placeholder="e.g., ITM 305 Diagram or 5km Run"
+              class="w-full bg-[#221e19] border border-[#5c4d3c] rounded px-3 py-2 text-base text-[#efe6d5] focus:outline-none focus:border-[#8c765c]" />
+            <div class="flex flex-col sm:flex-row gap-2">
+              <select id="newQuestPillar" class="flex-1 bg-[#221e19] border border-[#5c4d3c] rounded px-2.5 py-2 text-base text-[#efe6d5]">
+                <option value="faith">🌊 Walk with God</option>
+                <option value="fitness">⛰️ Physical Fitness</option>
+                <option value="design">🌿 Product Design</option>
+                <option value="webdev">🏜️ Web Development</option>
+                <option value="network">📡 Network Admin (Modular)</option>
+              </select>
+              <button onclick="addCustomQuest()" class="pixel-btn pixel-btn-primary px-4 py-2 text-base">Add Quest</button>
+            </div>
+          </div>
+
+          <!-- Quest List -->
+          <div id="questList" class="flex flex-col gap-2 lg:max-h-[340px] lg:overflow-y-auto pr-0.5"></div>
+        </div>
+
+        <!-- 5 Pillars Progress Bars (Separate card so mobile "Pillars" tab can focus on it cleanly) -->
+        <div id="cardPillars" class="pixel-panel p-3 sm:p-4">
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="pixel-font text-[11px] text-[#d9a74a]">FIVE LIFE PILLARS</span>
+            <button onclick="resetSaveData()" class="text-sm px-2 py-1 text-[#9e8e7a] hover:text-[#d97b66] underline">
+              Reset World
+            </button>
+          </div>
+          <div id="pillarBarsContainer" class="flex flex-col gap-3"></div>
+        </div>
+
+      </section>
+    </main>
+  </div>
+
+  <!-- Mobile Bottom Navigation Bar (Visible below lg breakpoint) -->
+  <nav aria-label="Mobile navigation" class="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#26211b]/95 backdrop-blur-xs border-t-2 border-[#5c4d3c] px-2 py-1.5 grid grid-cols-3 gap-1.5">
+    <button id="navWorld" onclick="setMobileTab('world')" class="pixel-btn pixel-btn-primary py-2 text-sm flex items-center justify-center gap-1.5">
+      <span>🗺️</span>
+      <span>World</span>
+    </button>
+    <button id="navQuests" onclick="setMobileTab('quests')" class="pixel-btn py-2 text-sm flex items-center justify-center gap-1.5">
+      <span>📜</span>
+      <span>Quests</span>
+    </button>
+    <button id="navPillars" onclick="setMobileTab('pillars')" class="pixel-btn py-2 text-sm flex items-center justify-center gap-1.5">
+      <span>📊</span>
+      <span>Pillars</span>
+    </button>
+  </nav>
+
+  <script>
+    // ==========================================
+    // 1. CORE DATA & PILLAR CONFIGURATION
+    // ==========================================
+    const STORAGE_KEY = 'terra_sanctum_save_v1';
+
+    const PILLARS = {
+      faith: {
+        id: 'faith',
+        name: 'Walk with God',
+        biome: 'Riverlands Hub',
+        icon: '🌊',
+        color: '#4f8699',
+        barClass: 'bg-[#4f8699]',
+        desc: 'Still waters, stone bridges, and quiet lantern shrines. Grounds every other region.',
+        landmarks: ['Quiet Spring', 'Cedar Footbridge', 'Lantern Shrine', 'Sanctuary Belltower', 'Living Fountain'],
+        modular: false
+      },
+      fitness: {
+        id: 'fitness',
+        name: 'Physical Fitness',
+        biome: 'Iron Ridge Highlands',
+        icon: '⛰️',
+        color: '#6b8e4e',
+        barClass: 'bg-[#6b8e4e]',
+        desc: 'Granite peaks, alpine pines, and endurance cairns built through consistent training.',
+        landmarks: ['Basecamp Trail', 'Stone Cairn', 'Pine Watch', 'Iron Summit', 'Highland Citadel'],
+        modular: false
+      },
+      design: {
+        id: 'design',
+        name: 'Product Design',
+        biome: 'Timberland Meadow',
+        icon: '🌿',
+        color: '#88b863',
+        barClass: 'bg-[#88b863]',
+        desc: 'Wildflower glades, drafting gazebos, and harmonious pathways shaped by craft & empathy.',
+        landmarks: ['Sketching Bench', 'Wildflower Glade', 'Timber Studio', 'Sunlit Pergola', 'Master Atelier'],
+        modular: false
+      },
+      webdev: {
+        id: 'webdev',
+        name: 'Web Development',
+        biome: 'Ochre Stoneworks',
+        icon: '🏜️',
+        color: '#c88a4b',
+        barClass: 'bg-[#c88a4b]',
+        desc: 'Sandstone mesas brought to life by aqueducts, waterwheels, and working clockwork.',
+        landmarks: ['Sandstone Foundry', 'Copper Aqueduct', 'Desert Waterwheel', 'Signal Beacon', 'Grand Observatory'],
+        modular: false
+      },
+      network: {
+        id: 'network',
+        name: 'Network Admin',
+        biome: 'Signal Outpost',
+        icon: '📡',
+        color: '#b85d43',
+        barClass: 'bg-[#b85d43]',
+        desc: 'Modular relay towers along the ridge. Exploratory & exam-safe: zero decay when paused.',
+        landmarks: ['Field Relay', 'Packet Beacon', 'Subnet Tower', 'Firewall Bastion', 'Core Backbone'],
+        modular: true
+      }
+    };
+
+    const DEFAULT_QUESTS = [
+      { id: 'q1', title: 'Morning Scripture & Prayer (15m)', pillar: 'faith', xp: 30, stamina: 20, completed: false },
+      { id: 'q2', title: 'Strength / Cardio Session + 7.5h Sleep', pillar: 'fitness', xp: 35, stamina: 25, completed: false },
+      { id: 'q3', title: 'UI/UX Wireframe or Component Polish', pillar: 'design', xp: 35, stamina: 25, completed: false },
+      { id: 'q4', title: 'Ship Code / Build App Feature (45m)', pillar: 'webdev', xp: 35, stamina: 25, completed: false },
+      { id: 'q5', title: 'Packet Tracer / Subnetting Lab (Optional)', pillar: 'network', xp: 30, stamina: 15, completed: false }
+    ];
+
+    function createInitialState() {
+      const stats = {};
+      Object.keys(PILLARS).forEach(key => {
+        stats[key] = { level: 1, xp: 0, restoration: 35, loggedToday: false };
+      });
+      return {
+        day: 1,
+        stamina: 100,
+        maxStamina: 100,
+        sabbathMode: false,
+        selectedBiome: 'faith',
+        stats,
+        quests: JSON.parse(JSON.stringify(DEFAULT_QUESTS))
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return createInitialState();
+        const parsed = JSON.parse(raw);
+        const base = createInitialState();
+        return {
+          ...base,
+          ...parsed,
+          stats: { ...base.stats, ...(parsed.stats || {}) },
+          quests: Array.isArray(parsed.quests) && parsed.quests.length ? parsed.quests : base.quests
+        };
+      } catch (e) {
+        return createInitialState();
+      }
+    }
+
+    let state = loadState();
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        // Ignore storage quota errors in restricted frames
+      }
+    }
+
+    // Focus Timer Variables
+    let timerSeconds = 25 * 60;
+    let timerInterval = null;
+    let isTimerRunning = false;
+    let activeMobileTab = 'world';
+
+    // Canvas Animation Variables
+    const canvas = document.getElementById('worldCanvas');
+    const ctx = canvas.getContext('2d');
+    let animTick = 0;
+
+    // ==========================================
+    // 2. GLOBAL UI & NAVIGATION HELPERS
+    // ==========================================
+    function showToast(msg, accent = '#88b863') {
+      const box = document.getElementById('toastBox');
+      if (!box) return;
+      const el = document.createElement('div');
+      el.className = 'pixel-panel px-3 py-2 text-sm text-[#efe6d5] shadow-lg transition-opacity duration-300';
+      el.style.borderColor = accent;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    window.resizeCanvas = function () {
+      const container = document.getElementById('canvasContainer');
+      if (!container || !canvas) return;
+      const rect = container.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        canvas.width = Math.floor(rect.width);
+        canvas.height = Math.floor(rect.height);
+      }
+    };
+    window.addEventListener('resize', window.resizeCanvas);
+
+    window.setMobileTab = function (tab) {
+      activeMobileTab = tab;
+      const sectionWorld = document.getElementById('sectionWorld');
+      const sectionRight = document.getElementById('sectionRight');
+      const cardTimer = document.getElementById('cardTimer');
+      const cardQuests = document.getElementById('cardQuests');
+      const cardPillars = document.getElementById('cardPillars');
+
+      if (!sectionWorld || !sectionRight || !cardTimer || !cardQuests || !cardPillars) return;
+
+      [sectionWorld, sectionRight, cardTimer, cardQuests, cardPillars].forEach(el => {
+        el.classList.remove('mobile-tab-hidden');
+      });
+
+      if (tab === 'world') {
+        sectionRight.classList.add('mobile-tab-hidden');
+        if (typeof window.resizeCanvas === 'function') {
+          requestAnimationFrame(window.resizeCanvas);
+        }
+      } else if (tab === 'quests') {
+        sectionWorld.classList.add('mobile-tab-hidden');
+        cardPillars.classList.add('mobile-tab-hidden');
+      } else if (tab === 'pillars') {
+        sectionWorld.classList.add('mobile-tab-hidden');
+        cardTimer.classList.add('mobile-tab-hidden');
+        cardQuests.classList.add('mobile-tab-hidden');
+      }
+
+      ['world', 'quests', 'pillars'].forEach(t => {
+        const btn = document.getElementById('nav' + t.charAt(0).toUpperCase() + t.slice(1));
+        if (btn) {
+          if (t === tab) {
+            btn.classList.add('pixel-btn-primary');
+          } else {
+            btn.classList.remove('pixel-btn-primary');
+          }
+        }
+      });
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    // ==========================================
+    // 3. PROGRESSION, SYNERGIES & TIMER LOGIC
+    // ==========================================
+    function xpForNextLevel(level) {
+      return 100 + (level - 1) * 35;
+    }
+
+    function getActiveSynergies() {
+      const clarity = state.stats.faith.loggedToday && state.stats.fitness.loggedToday;
+      const builder = state.stats.design.loggedToday && state.stats.webdev.loggedToday;
+      return { clarity, builder };
+    }
+
+    function awardPillarXP(pillarId, baseXp, staminaCost = 20) {
+      const pStat = state.stats[pillarId];
+      const pMeta = PILLARS[pillarId];
+      if (!pStat || !pMeta) return;
+
+      pStat.loggedToday = true;
+
+      // Stamina efficiency check (prevents burnout)
+      const hasStamina = state.stamina >= staminaCost;
+      const staminaMult = hasStamina ? 1.0 : 0.4;
+      state.stamina = Math.max(0, state.stamina - staminaCost);
+
+      // Cross-pollination synergy check
+      const syn = getActiveSynergies();
+      let synergyMult = 1.0;
+      if ((pillarId === 'faith' || pillarId === 'fitness') && syn.clarity) synergyMult += 0.2;
+      if ((pillarId === 'design' || pillarId === 'webdev') && syn.builder) synergyMult += 0.2;
+
+      const gainedXp = Math.round(baseXp * staminaMult * synergyMult);
+      pStat.xp += gainedXp;
+      pStat.restoration = Math.min(100, pStat.restoration + 14);
+
+      let leveledUp = false;
+      while (pStat.xp >= xpForNextLevel(pStat.level)) {
+        pStat.xp -= xpForNextLevel(pStat.level);
+        pStat.level += 1;
+        leveledUp = true;
+      }
+
+      saveState();
+      renderAll();
+
+      if (leveledUp) {
+        showToast(`🎉 ${pMeta.biome} reached LVL ${pStat.level}! New landmark unlocked.`, pMeta.color);
+      } else {
+        const note = hasStamina ? `+${gainedXp} XP` : `+${gainedXp} XP (Low Stamina)`;
+        showToast(`${pMeta.icon} ${pMeta.name}: ${note} & biome restored!`, pMeta.color);
+      }
+    }
+
+    window.selectBiome = function (pillarId) {
+      if (!PILLARS[pillarId]) return;
+      state.selectedBiome = pillarId;
+      saveState();
+      renderAll();
+    };
+
+    window.completeQuest = function (questId) {
+      const q = state.quests.find(item => item.id === questId);
+      if (!q || q.completed) return;
+      q.completed = true;
+      state.selectedBiome = q.pillar;
+      awardPillarXP(q.pillar, q.xp, q.stamina);
+    };
+
+    window.toggleCustomQuestForm = function () {
+      const form = document.getElementById('customQuestForm');
+      if (form) form.classList.toggle('hidden');
+    };
+
+    window.addCustomQuest = function () {
+      const titleInput = document.getElementById('newQuestTitle');
+      const pillarSelect = document.getElementById('newQuestPillar');
+      if (!titleInput || !pillarSelect) return;
+      const title = titleInput.value.trim();
+      if (!title) {
+        showToast('Enter a quest title first.', '#c88a4b');
+        return;
+      }
+      state.quests.unshift({
+        id: 'custom_' + Date.now(),
+        title,
+        pillar: pillarSelect.value,
+        xp: 35,
+        stamina: 20,
+        completed: false
+      });
+      titleInput.value = '';
+      document.getElementById('customQuestForm').classList.add('hidden');
+      saveState();
+      renderAll();
+      showToast('📜 Custom quest added to your journal!', '#88b863');
+    };
+
+    window.toggleSabbath = function () {
+      state.sabbathMode = !state.sabbathMode;
+      saveState();
+      renderAll();
+      showToast(
+        state.sabbathMode
+          ? '🕊️ Sabbath Grace ON: Rest well. Biomes are protected.'
+          : '🌅 Sabbath Grace OFF: Daily discipline rhythm resumed.',
+        '#6599ab'
+      );
+    };
+
+    window.advanceDay = function () {
+      state.day += 1;
+      state.stamina = state.maxStamina;
+
+      // Gentle restoration check (Network Admin is modular and never decays; Sabbath protects all)
+      Object.keys(PILLARS).forEach(key => {
+        const pMeta = PILLARS[key];
+        const pStat = state.stats[key];
+        if (!state.sabbathMode && !pMeta.modular && !pStat.loggedToday) {
+          pStat.restoration = Math.max(20, pStat.restoration - 6);
+        } else if (state.sabbathMode && key === 'faith') {
+          pStat.restoration = Math.min(100, pStat.restoration + 5);
+        }
+        pStat.loggedToday = false;
+      });
+
+      state.quests.forEach(q => {
+        q.completed = false;
+      });
+
+      saveState();
+      renderAll();
+      showToast(`🌅 Day ${state.day} begins! Focus Stamina restored to 100.`, '#d9a74a');
+    };
+
+    window.resetSaveData = function () {
+      state = createInitialState();
+      saveState();
+      renderAll();
+      showToast('🌱 World reset to Day 1.', '#c88a4b');
+    };
+
+    // Deep-Work Focus Timer Functions
+    window.updateTimerDisplay = function () {
+      const display = document.getElementById('timerDisplay');
+      const btn = document.getElementById('timerToggleBtn');
+      const tag = document.getElementById('timerPillarTag');
+      if (display) {
+        const mins = String(Math.floor(timerSeconds / 60)).padStart(2, '0');
+        const secs = String(timerSeconds % 60).padStart(2, '0');
+        display.textContent = `${mins}:${secs}`;
+      }
+      if (btn) {
+        btn.textContent = isTimerRunning ? '⏸ Pause' : '▶ Start';
+      }
+      if (tag && PILLARS[state.selectedBiome]) {
+        tag.textContent = PILLARS[state.selectedBiome].name;
+      }
+    };
+
+    window.toggleTimer = function () {
+      if (isTimerRunning) {
+        clearInterval(timerInterval);
+        isTimerRunning = false;
+        window.updateTimerDisplay();
+        return;
+      }
+      isTimerRunning = true;
+      window.updateTimerDisplay();
+      timerInterval = setInterval(() => {
+        if (timerSeconds > 0) {
+          timerSeconds -= 1;
+          window.updateTimerDisplay();
+        } else {
+          clearInterval(timerInterval);
+          isTimerRunning = false;
+          timerSeconds = 25 * 60;
+          window.updateTimerDisplay();
+          awardPillarXP(state.selectedBiome, 45, 25);
+        }
+      }, 1000);
+    };
+
+    window.completeTimerInstant = function () {
+      clearInterval(timerInterval);
+      isTimerRunning = false;
+      timerSeconds = 25 * 60;
+      window.updateTimerDisplay();
+      awardPillarXP(state.selectedBiome, 45, 25);
+    };
+
+    window.resetTimer = function () {
+      clearInterval(timerInterval);
+      isTimerRunning = false;
+      timerSeconds = 25 * 60;
+      window.updateTimerDisplay();
+    };
+
+    // ==========================================
+    // 4. UI RENDERING
+    // ==========================================
+    function renderAll() {
+      const totalLevel = Object.values(state.stats).reduce((sum, s) => sum + s.level, 0);
+      const lvlBadge = document.getElementById('overallLevelBadge');
+      if (lvlBadge) lvlBadge.textContent = `STEWARD LVL ${totalLevel}`;
+
+      const dayText = `Day ${state.day}`;
+      const dayCounter = document.getElementById('dayCounter');
+      const mobileDay = document.getElementById('mobileHeaderDay');
+      if (dayCounter) dayCounter.textContent = dayText;
+      if (mobileDay) mobileDay.textContent = dayText;
+
+      // Stamina HUD
+      const stamText = document.getElementById('staminaText');
+      const stamBar = document.getElementById('staminaBar');
+      if (stamText) stamText.textContent = `${state.stamina} / ${state.maxStamina}`;
+      if (stamBar) stamBar.style.width = `${(state.stamina / state.maxStamina) * 100}%`;
+
+      // Synergy Badges
+      const syn = getActiveSynergies();
+      const buffClarity = document.getElementById('buffClarity');
+      const buffBuilder = document.getElementById('buffBuilder');
+      if (buffClarity) {
+        buffClarity.className = syn.clarity
+          ? 'flex-1 sm:flex-initial text-center px-2.5 py-1.5 rounded border text-sm border-[#7bb3c7] bg-[#2a454f] text-[#e3f4fa]'
+          : 'flex-1 sm:flex-initial text-center px-2.5 py-1.5 rounded border text-sm border-[#4a4035] bg-[#26211b] text-[#7c7062]';
+      }
+      if (buffBuilder) {
+        buffBuilder.className = syn.builder
+          ? 'flex-1 sm:flex-initial text-center px-2.5 py-1.5 rounded border text-sm border-[#d9a74a] bg-[#4a3b22] text-[#faecc8]'
+          : 'flex-1 sm:flex-initial text-center px-2.5 py-1.5 rounded border text-sm border-[#4a4035] bg-[#26211b] text-[#7c7062]';
+      }
+
+      // Sabbath Button & Overlay
+      const sabbathBtn = document.getElementById('sabbathBtn');
+      const sabbathLabel = document.getElementById('sabbathLabel');
+      const sabbathBanner = document.getElementById('sabbathBanner');
+      if (sabbathBtn) sabbathBtn.classList.toggle('active', state.sabbathMode);
+      if (sabbathLabel) sabbathLabel.textContent = state.sabbathMode ? 'Sabbath: ON' : 'Sabbath: OFF';
+      if (sabbathBanner) sabbathBanner.classList.toggle('hidden', !state.sabbathMode);
+
+      // Selected Biome Overlay
+      const activeMeta = PILLARS[state.selectedBiome];
+      const overlayBadge = document.getElementById('biomeOverlayBadge');
+      if (overlayBadge && activeMeta) {
+        overlayBadge.textContent = `${activeMeta.icon} ${activeMeta.biome} — ${activeMeta.name}`;
+      }
+      window.updateTimerDisplay();
+
+      // Biome Selector Pills
+      const selectorRow = document.getElementById('biomeSelectorRow');
+      if (selectorRow) {
+        selectorRow.innerHTML = Object.values(PILLARS).map(p => {
+          const isSelected = p.id === state.selectedBiome;
+          return `
+            <button onclick="selectBiome('${p.id}')"
+              class="pixel-btn px-2.5 py-1.5 text-sm shrink-0 flex items-center justify-center gap-1 ${isSelected ? 'pixel-btn-primary' : ''}">
+              <span>${p.icon}</span>
+              <span class="truncate">${p.biome.split(' ')[0]}</span>
+            </button>
+          `;
+        }).join('');
+      }
+
+      // Selected Biome Detail Panel
+      const detailPanel = document.getElementById('biomeDetailPanel');
+      if (detailPanel && activeMeta) {
+        const pStat = state.stats[activeMeta.id];
+        const nextXp = xpForNextLevel(pStat.level);
+        const unlockedCount = Math.min(activeMeta.landmarks.length, pStat.level);
+        detailPanel.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-2">
+              <span class="text-2xl">${activeMeta.icon}</span>
+              <div>
+                <h3 class="pixel-font text-xs text-[#efe6d5]">${activeMeta.biome.toUpperCase()}</h3>
+                <div class="text-sm text-[#d9a74a]">${activeMeta.name} • Level ${pStat.level} (${pStat.xp}/${nextXp} XP)</div>
+              </div>
+            </div>
+            <span class="text-sm px-2.5 py-1 rounded bg-[#241f19] border border-[#5c4d3c] text-[#88b863]">
+              Flora & Vitality: ${pStat.restoration}%
+            </span>
+          </div>
+          <p class="text-[#b8aa96] text-base mb-3">${activeMeta.desc}</p>
+          <div class="flex flex-wrap gap-1.5">
+            ${activeMeta.landmarks.map((lm, idx) => {
+              const unlocked = idx < unlockedCount;
+              return `<span class="text-sm px-2.5 py-1 rounded border ${
+                unlocked
+                  ? 'bg-[#34422c] border-[#7ea362] text-[#e5f5d8]'
+                  : 'bg-[#241f19] border-[#453a2e] text-[#786b5c]'
+              }">${unlocked ? '✦' : '🔒'} ${lm}</span>`;
+            }).join('')}
+          </div>
+        `;
+      }
+
+      // Daily Quests List
+      const questList = document.getElementById('questList');
+      if (questList) {
+        questList.innerHTML = state.quests.map(q => {
+          const pMeta = PILLARS[q.pillar] || PILLARS.faith;
+          return `
+            <div class="pixel-card p-2.5 flex items-center justify-between gap-2.5 ${q.completed ? 'opacity-65' : ''}">
+              <div class="min-w-0 flex-1">
+                <div class="text-base text-[#efe6d5] ${q.completed ? 'line-through text-[#9e8e7a]' : ''}">${q.title}</div>
+                <div class="text-sm text-[#b8aa96] flex items-center gap-2 flex-wrap">
+                  <span style="color: ${pMeta.color}">${pMeta.icon} ${pMeta.name}</span>
+                  <span>• +${q.xp} XP</span>
+                  <span>• -${q.stamina} Stamina</span>
+                </div>
+              </div>
+              <button onclick="completeQuest('${q.id}')" ${q.completed ? 'disabled' : ''}
+                class="pixel-btn ${q.completed ? '' : 'pixel-btn-primary'} px-3 py-2 text-sm shrink-0">
+                ${q.completed ? '✓ Done' : 'Complete'}
+              </button>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // 5 Pillars Overview Bars
+      const barsContainer = document.getElementById('pillarBarsContainer');
+      if (barsContainer) {
+        barsContainer.innerHTML = Object.values(PILLARS).map(p => {
+          const st = state.stats[p.id];
+          const needed = xpForNextLevel(st.level);
+          const pct = Math.min(100, Math.round((st.xp / needed) * 100));
+          return `
+            <div onclick="selectBiome('${p.id}')" class="cursor-pointer">
+              <div class="flex justify-between items-center text-sm mb-1">
+                <span class="text-[#efe6d5]">${p.icon} ${p.name} ${p.modular ? '<span class="text-xs text-[#b8aa96]">(Modular)</span>' : ''}</span>
+                <span class="text-[#d9a74a]">LVL ${st.level} (${st.xp}/${needed})</span>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill ${p.barClass}" style="width: ${pct}%;"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    // ==========================================
+    // 5. 16-BIT PIXEL OVERWORLD CANVAS RENDERER
+    // ==========================================
+    const BIOME_ZONES = [
+      { id: 'fitness', nx: 0.22, ny: 0.25, radius: 0.24 }, // Top-left: Iron Ridge Highlands
+      { id: 'design',  nx: 0.78, ny: 0.25, radius: 0.24 }, // Top-right: Timberland Meadow
+      { id: 'faith',   nx: 0.50, ny: 0.50, radius: 0.22 }, // Center: Riverlands Hub
+      { id: 'webdev',  nx: 0.24, ny: 0.76, radius: 0.24 }, // Bottom-left: Ochre Stoneworks
+      { id: 'network', nx: 0.78, ny: 0.76, radius: 0.24 }  // Bottom-right: Signal Outpost
+    ];
+
+    canvas.addEventListener('click', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const clickX = (e.clientX - rect.left) / rect.width;
+      const clickY = (e.clientY - rect.top) / rect.height;
+
+      let closest = BIOME_ZONES[0];
+      let minDist = Infinity;
+      BIOME_ZONES.forEach(z => {
+        const d = Math.hypot(clickX - z.nx, clickY - z.ny);
+        if (d < minDist) {
+          minDist = d;
+          closest = z;
+        }
+      });
+      window.selectBiome(closest.id);
+    });
+
+    function drawPixelRect(x, y, w, h, color) {
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    }
+
+    function renderWorld() {
+      animTick += 0.04;
+      const w = canvas.width;
+      const h = canvas.height;
+
+      if (w > 0 && h > 0) {
+        // Base Terrain Quadrants
+        drawPixelRect(0, 0, w * 0.5, h * 0.5, '#3b4a38');         // Highlands moss/slate
+        drawPixelRect(w * 0.5, 0, w * 0.5, h * 0.5, '#4b6b3c');   // Timberland meadow
+        drawPixelRect(0, h * 0.5, w * 0.5, h * 0.5, '#8c5f34');   // Ochre desert canyon
+        drawPixelRect(w * 0.5, h * 0.5, w * 0.5, h * 0.5, '#594537'); // Signal ridge
+
+        // Winding Riverlands Stream through the Center
+        const wave = Math.sin(animTick) * 3;
+        drawPixelRect(0, h * 0.44 + wave, w, h * 0.12, '#3a6f82');
+        drawPixelRect(w * 0.42 + wave, 0, w * 0.16, h, '#3a6f82');
+        drawPixelRect(w * 0.36, h * 0.36, w * 0.28, h * 0.28, '#488499');
+
+        // Central Wooden Bridges & Sanctuary Island
+        drawPixelRect(w * 0.41, h * 0.41, w * 0.18, h * 0.18, '#6e8c54');
+        drawPixelRect(w * 0.46, h * 0.34, w * 0.08, h * 0.08, '#8a623c');
+        drawPixelRect(w * 0.46, h * 0.58, w * 0.08, h * 0.08, '#8a623c');
+
+        // Draw Biome Landmarks scaling with Pillar Level
+        // 1. Highlands Peaks & Pines (Fitness)
+        const fitLvl = state.stats.fitness.level;
+        drawPixelRect(w * 0.14, h * 0.16, 26, 22, '#6c7570');
+        drawPixelRect(w * 0.18, h * 0.12, 18, 12, '#cfd6d2');
+        if (fitLvl >= 2) drawPixelRect(w * 0.26, h * 0.22, 12, 16, '#2f4d2c');
+        if (fitLvl >= 3) drawPixelRect(w * 0.10, h * 0.27, 14, 18, '#2f4d2c');
+
+        // 2. Meadow Flowers & Studio (Design)
+        const desLvl = state.stats.design.level;
+        drawPixelRect(w * 0.74, h * 0.18, 24, 18, '#a87444');
+        drawPixelRect(w * 0.72, h * 0.15, 28, 6, '#b85d43');
+        drawPixelRect(w * 0.68, h * 0.28, 5, 5, '#e8c558');
+        if (desLvl >= 2) drawPixelRect(w * 0.84, h * 0.26, 5, 5, '#e68a73');
+        if (desLvl >= 3) drawPixelRect(w * 0.79, h * 0.31, 5, 5, '#a6d47f');
+
+        // 3. Ochre Stoneworks & Aqueduct (Web Dev)
+        const webLvl = state.stats.webdev.level;
+        drawPixelRect(w * 0.16, h * 0.72, 26, 20, '#b56e3c');
+        if (webLvl >= 2) drawPixelRect(w * 0.24, h * 0.66, 24, 6, '#4f8699');
+        if (webLvl >= 3) drawPixelRect(w * 0.12, h * 0.80, 14, 14, '#d9a74a');
+
+        // 4. Signal Outpost Relay Tower (Network Admin)
+        const netLvl = state.stats.network.level;
+        drawPixelRect(w * 0.76, h * 0.70, 10, 24, '#7a6c5d');
+        const pulse = Math.sin(animTick * 2) > 0 ? '#e86f52' : '#d9a74a';
+        drawPixelRect(w * 0.78, h * 0.66, 6, 6, pulse);
+        if (netLvl >= 2) drawPixelRect(w * 0.84, h * 0.76, 8, 18, '#7a6c5d');
+
+        // Highlight Selected Biome Ring
+        const activeZone = BIOME_ZONES.find(z => z.id === state.selectedBiome) || BIOME_ZONES[2];
+        const zx = activeZone.nx * w;
+        const zy = activeZone.ny * h;
+        ctx.strokeStyle = '#efe6d5';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(zx - 26, zy - 22, 52, 44);
+        ctx.setLineDash([]);
+
+        // Draw Pixel Steward Character at Selected Biome
+        const bob = Math.round(Math.sin(animTick * 1.5) * 2);
+        drawPixelRect(zx - 5, zy - 4 + bob, 10, 10, '#3e6b48'); // Tunic
+        drawPixelRect(zx - 4, zy - 11 + bob, 8, 7, '#e8be96'); // Head
+        drawPixelRect(zx - 5, zy - 13 + bob, 10, 3, '#5c3c24'); // Hair/Hat
+
+        // Soft Blue Tint during Sabbath Grace
+        if (state.sabbathMode) {
+          ctx.fillStyle = 'rgba(79, 134, 153, 0.16)';
+          ctx.fillRect(0, 0, w, h);
+        }
+      }
+
+      requestAnimationFrame(renderWorld);
+    }
+
+    window.onload = function () {
+      window.resizeCanvas();
+      window.updateTimerDisplay();
+      renderAll();
+      window.setMobileTab('world');
+      renderWorld();
+    };
+  </script>
+</body>
+</html>
