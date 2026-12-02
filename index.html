@@ -478,6 +478,19 @@
                   Link
                 </button>
               </div>
+
+              <!-- Instant Portable Sync Code (Works 100% offline/static on GitHub Pages) -->
+              <div class="pt-2 mt-1 border-t border-[#4c4033]/70 flex flex-col gap-1.5">
+                <div class="flex items-center justify-between gap-2 text-xs text-[#b8aa96]">
+                  <span>Portable Sync Code (Copy & paste across devices):</span>
+                  <button onclick="copySyncCode()" class="text-[#88b863] underline hover:text-[#efe6d5]">Copy Code</button>
+                </div>
+                <textarea id="syncCodeBox" rows="2" placeholder="Tap 'Copy Code' to generate your save code, or paste a code from another device..."
+                  class="w-full bg-[#1e1a16] border border-[#4c4033] rounded px-2 py-1.5 text-xs font-mono text-[#efe6d5] focus:outline-none focus:border-[#8c765c]"></textarea>
+                <button onclick="applySyncCode()" class="pixel-btn px-3 py-1.5 text-xs w-full">
+                  ↻ Load From Pasted Sync Code
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -704,7 +717,7 @@
       if (db && currentUser) {
         subscribeToSyncProfile(syncId);
       } else {
-        updateCloudBadge('🔑 Sync ID Ready', 'Saved in browser + JSON backup', false);
+        updateCloudBadge('🔑 Sync ID Ready', 'Use Sync Code or JSON backup', false);
       }
     }
 
@@ -795,9 +808,84 @@
         });
       } catch (err) {
         console.error('Cloud initialization error:', err);
-        updateCloudBadge('🔑 Sync ID Ready', 'Local save + JSON export active', false);
+        updateCloudBadge('🔑 Sync ID Ready', 'Use Sync Code or JSON backup', false);
       }
     }
+
+    function encodePortableSyncCode() {
+      const jsonStr = JSON.stringify({
+        syncId: activeSyncId,
+        data: state
+      });
+      const bytes = new TextEncoder().encode(jsonStr);
+      let binary = '';
+      for (let i = 0; i < bytes.length; i++) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      return btoa(binary);
+    }
+
+    function decodePortableSyncCode(codeStr) {
+      const clean = codeStr.trim();
+      const binary = atob(clean);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      const jsonStr = new TextDecoder().decode(bytes);
+      return JSON.parse(jsonStr);
+    }
+
+    window.copySyncCode = function () {
+      try {
+        const code = encodePortableSyncCode();
+        const box = document.getElementById('syncCodeBox');
+        if (box) {
+          box.value = code;
+          box.select();
+        }
+        const temp = document.createElement('textarea');
+        temp.value = code;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand('copy');
+        document.body.removeChild(temp);
+        showToast('🔐 Sync Code copied! Paste it on your other device.', '#88b863');
+      } catch (err) {
+        showToast('Could not generate Sync Code.', '#b85d43');
+      }
+    };
+
+    window.applySyncCode = function () {
+      const box = document.getElementById('syncCodeBox');
+      if (!box || !box.value.trim()) {
+        showToast('Paste a Sync Code first.', '#c88a4b');
+        return;
+      }
+      try {
+        const payload = decodePortableSyncCode(box.value);
+        const incoming = payload && payload.data ? payload.data : payload;
+        if (!incoming || !incoming.stats) {
+          throw new Error('Invalid sync code');
+        }
+        const base = createInitialState();
+        state = {
+          ...base,
+          ...incoming,
+          stats: { ...base.stats, ...(incoming.stats || {}) },
+          quests: Array.isArray(incoming.quests) && incoming.quests.length ? incoming.quests : base.quests
+        };
+        if (payload && typeof payload.syncId === 'string' && /^[a-zA-Z0-9_-]{4,128}$/.test(payload.syncId)) {
+          activateSyncId(payload.syncId);
+        }
+        saveState(true);
+        renderAll();
+        box.value = '';
+        showToast('✨ Sync Code loaded! Your progress is now on this device.', '#88b863');
+      } catch (err) {
+        showToast('Invalid or corrupted Sync Code.', '#b85d43');
+      }
+    };
 
     async function saveState(forceCloudWrite = false) {
       if (isApplyingRemoteUpdate && !forceCloudWrite) return;
@@ -812,7 +900,7 @@
         updateCloudBadge('☁️ Cloud Synced', 'All devices up to date', true);
       } catch (err) {
         console.error('Save error:', err);
-        updateCloudBadge('🔑 Sync ID Ready', 'Saved locally; use Export Save', false);
+        updateCloudBadge('🔑 Sync ID Ready', 'Use Sync Code or JSON backup', false);
       }
     }
 
@@ -839,7 +927,7 @@
       input.value = '';
       if (!isCloudConnected) {
         activateSyncId(targetId);
-        showToast('🔗 Sync ID updated! Use Export/Import Save to transfer progress.', '#d9a74a');
+        showToast('🔗 Sync ID updated! Use Sync Code or Export/Import to move saves.', '#d9a74a');
         return;
       }
       state.updatedAt = 0; // Allow remote document to overwrite local state immediately
