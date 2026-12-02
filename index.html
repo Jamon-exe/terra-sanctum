@@ -619,19 +619,55 @@
     let activeSyncId = null;
     let unsubscribeCloud = null;
     let isApplyingRemoteUpdate = false;
+    let isCloudConnected = false;
+
+    const LOCAL_STATE_KEY = 'terra_sanctum_state_v1';
+    const LOCAL_SYNC_ID_KEY = 'terra_sanctum_sync_id_v1';
 
     const appId = typeof __app_id !== 'undefined' ? __app_id : 'terra-sanctum-default';
+
+    function generateSyncId() {
+      const randPart = Math.random().toString(36).substring(2, 8);
+      const timePart = Date.now().toString(36).slice(-5);
+      return `sanctum_${timePart}_${randPart}`;
+    }
 
     function updateCloudBadge(statusText, detailText, isOnline) {
       const badge = document.getElementById('cloudSyncBadge');
       const detail = document.getElementById('cloudStatusDetail');
       if (badge) {
         badge.textContent = statusText;
-        badge.style.borderColor = isOnline ? '#7ea362' : '#5c4d3c';
-        badge.style.color = isOnline ? '#a6d47f' : '#b8aa96';
+        badge.style.borderColor = isOnline ? '#7ea362' : '#8c765c';
+        badge.style.color = isOnline ? '#a6d47f' : '#e6be6a';
       }
       if (detail) {
         detail.textContent = detailText;
+      }
+    }
+
+    function readLocalState() {
+      try {
+        const raw = localStorage.getItem(LOCAL_STATE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !parsed.stats) return null;
+        const base = createInitialState();
+        return {
+          ...base,
+          ...parsed,
+          stats: { ...base.stats, ...(parsed.stats || {}) },
+          quests: Array.isArray(parsed.quests) && parsed.quests.length ? parsed.quests : base.quests
+        };
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function writeLocalState() {
+      try {
+        localStorage.setItem(LOCAL_STATE_KEY, JSON.stringify(state));
+      } catch (e) {
+        // Ignore storage quota or privacy mode errors
       }
     }
 
@@ -653,16 +689,30 @@
       }
     }
 
+    function activateSyncId(syncId) {
+      activeSyncId = syncId;
+      try {
+        localStorage.setItem(LOCAL_SYNC_ID_KEY, syncId);
+      } catch (e) {
+        // Ignore storage errors
+      }
+      setHashSyncId(syncId);
+
+      const syncDisplay = document.getElementById('displaySyncId');
+      if (syncDisplay) syncDisplay.textContent = syncId;
+
+      if (db && currentUser) {
+        subscribeToSyncProfile(syncId);
+      } else {
+        updateCloudBadge('🔑 Sync ID Ready', 'Saved in browser + JSON backup', false);
+      }
+    }
+
     function subscribeToSyncProfile(syncId) {
       if (!db || !currentUser || !syncId) return;
       if (unsubscribeCloud) {
         unsubscribeCloud();
       }
-      activeSyncId = syncId;
-      setHashSyncId(syncId);
-
-      const syncDisplay = document.getElementById('displaySyncId');
-      if (syncDisplay) syncDisplay.textContent = syncId;
 
       // Public shared artifact path keyed by user's Sync ID so phone & laptop share the exact document
       const profileRef = doc(db, 'artifacts', appId, 'public', 'data', 'terra_profiles', syncId);
@@ -670,6 +720,7 @@
       unsubscribeCloud = onSnapshot(
         profileRef,
         (snap) => {
+          isCloudConnected = true;
           updateCloudBadge('☁️ Cloud Synced', 'Live auto-sync active', true);
           if (snap.exists()) {
             const remote = snap.data();
@@ -682,6 +733,7 @@
                 stats: { ...base.stats, ...(remote.stats || {}) },
                 quests: Array.isArray(remote.quests) && remote.quests.length ? remote.quests : base.quests
               };
+              writeLocalState();
               renderAll();
               isApplyingRemoteUpdate = false;
             }
@@ -692,15 +744,36 @@
         },
         (err) => {
           console.error('Cloud sync listener error:', err);
-          updateCloudBadge('⚠️ Offline Mode', 'Cloud unavailable', false);
+          isCloudConnected = false;
+          updateCloudBadge('🔑 Sync ID Ready', 'Local save + JSON backup active', false);
         }
       );
     }
 
     async function initCloudSync() {
+      const localSaved = readLocalState();
+      if (localSaved) {
+        state = localSaved;
+        renderAll();
+      }
+
+      let resolvedSyncId = getHashSyncId();
+      if (!resolvedSyncId) {
+        try {
+          resolvedSyncId = localStorage.getItem(LOCAL_SYNC_ID_KEY);
+        } catch (e) {
+          resolvedSyncId = null;
+        }
+      }
+      if (!resolvedSyncId) {
+        resolvedSyncId = generateSyncId();
+      }
+
+      activateSyncId(resolvedSyncId);
+
       try {
         if (typeof __firebase_config === 'undefined') {
-          updateCloudBadge('💾 Local Session', 'Export JSON to back up', false);
+          updateCloudBadge('🔑 Sync ID Ready', 'Local save + JSON export active', false);
           return;
         }
         const firebaseConfig = JSON.parse(__firebase_config);
@@ -717,18 +790,19 @@
         onAuthStateChanged(auth, (user) => {
           currentUser = user;
           if (!user) return;
-          const initialSyncId = getHashSyncId() || user.uid;
-          subscribeToSyncProfile(initialSyncId);
+          const uidOrHash = getHashSyncId() || activeSyncId || user.uid;
+          activateSyncId(uidOrHash);
         });
       } catch (err) {
         console.error('Cloud initialization error:', err);
-        updateCloudBadge('💾 Local Session', 'Export JSON to back up', false);
+        updateCloudBadge('🔑 Sync ID Ready', 'Local save + JSON export active', false);
       }
     }
 
     async function saveState(forceCloudWrite = false) {
       if (isApplyingRemoteUpdate && !forceCloudWrite) return;
       state.updatedAt = Date.now();
+      writeLocalState();
 
       if (!db || !currentUser || !activeSyncId) return;
       try {
@@ -738,14 +812,15 @@
         updateCloudBadge('☁️ Cloud Synced', 'All devices up to date', true);
       } catch (err) {
         console.error('Save error:', err);
-        updateCloudBadge('⚠️ Sync Retry', 'Check connection', false);
+        updateCloudBadge('🔑 Sync ID Ready', 'Saved locally; use Export Save', false);
       }
     }
 
     window.copySyncId = function () {
-      if (!activeSyncId) return;
+      const idToCopy = activeSyncId || document.getElementById('displaySyncId')?.textContent?.trim();
+      if (!idToCopy || idToCopy === 'loading...') return;
       const temp = document.createElement('textarea');
-      temp.value = activeSyncId;
+      temp.value = idToCopy;
       document.body.appendChild(temp);
       temp.select();
       document.execCommand('copy');
@@ -757,13 +832,18 @@
       const input = document.getElementById('linkSyncInput');
       if (!input) return;
       const targetId = input.value.trim();
-      if (!targetId || !/^[a-zA-Z0-9_-]{6,128}$/.test(targetId)) {
+      if (!targetId || !/^[a-zA-Z0-9_-]{4,128}$/.test(targetId)) {
         showToast('Enter a valid Sync ID from your other device.', '#c88a4b');
         return;
       }
       input.value = '';
+      if (!isCloudConnected) {
+        activateSyncId(targetId);
+        showToast('🔗 Sync ID updated! Use Export/Import Save to transfer progress.', '#d9a74a');
+        return;
+      }
       state.updatedAt = 0; // Allow remote document to overwrite local state immediately
-      subscribeToSyncProfile(targetId);
+      activateSyncId(targetId);
       showToast('🔗 Linked to shared Sync ID! Loading progress...', '#88b863');
     };
 
